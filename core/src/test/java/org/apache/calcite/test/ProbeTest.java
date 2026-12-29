@@ -10,24 +10,19 @@ import java.sql.Statement;
 
 class ProbeTest {
   @Test void probe() throws Exception {
-    final String ts = "(VALUES (TIMESTAMP '2020-01-01 10:00:00', 'b'),"
-        + " (TIMESTAMP '2020-01-01 11:00:00', 'a'),"
-        + " (TIMESTAMP '2020-01-02 09:00:00', 'c')) AS t(ts, name)";
-    final String dec = "(VALUES (1.1, 2), (1.2, 1), (2.5, 0)) AS t(x, y)";
-    final String str = "(SELECT CAST(s AS VARCHAR) AS s, y FROM (VALUES ('abcd', 2), ('abce', 1), ('b', 0)) AS v(s, y)) AS t";
     final String[] queries = {
-        "SELECT CAST(ts AS DATE) AS d, name FROM " + ts + " ORDER BY d, name LIMIT 1",
-        "SELECT CAST(ts AS DATE) AS d, name FROM " + ts + " ORDER BY d, name",
-        "SELECT CAST(ts AS DATE) AS d, name FROM " + ts + " ORDER BY d, name OFFSET 1 ROWS",
-        "SELECT CAST(x AS INTEGER) AS i, y FROM " + dec + " ORDER BY i, y LIMIT 1",
-        "SELECT CAST(x AS INTEGER) AS i, y FROM " + dec + " ORDER BY i, y",
-        "SELECT CAST(s AS VARCHAR(3)) AS s3, y FROM " + str + " ORDER BY s3, y LIMIT 1",
-        "SELECT CAST(ts AS DATE) AS d, name FROM " + ts + " ORDER BY d DESC, name LIMIT 2",
-        "SELECT CAST(ts AS DATE) AS d, name FROM " + ts + " ORDER BY name, d LIMIT 1",
-        "SELECT CAST(ts AS TIMESTAMP(0)) AS d, name FROM " + ts + " ORDER BY d, name LIMIT 1"};
+        "SELECT CAST(\"s\" AS VARCHAR(3)) AS s3, \"y\" FROM \"p\".\"rows\" ORDER BY s3, \"y\" LIMIT 1",
+        "SELECT CAST(CAST(\"s\" AS VARCHAR(3)) AS VARCHAR) AS c, \"y\" FROM \"p\".\"rows\"",
+        "SELECT CAST(CAST(CAST(\"s\" AS VARCHAR) AS VARCHAR(3)) AS VARCHAR) AS c, \"y\" FROM \"p\".\"rows\"",
+        "SELECT CAST(CAST(\"s\" AS VARCHAR(3)) AS VARCHAR(4)) AS c, \"y\" FROM \"p\".\"rows\"",
+        "SELECT \"y\" FROM \"p\".\"rows\" WHERE CAST(CAST(\"s\" AS VARCHAR(3)) AS VARCHAR) = 'abc'",
+        "SELECT CAST(CAST(x AS VARCHAR(3)) AS VARCHAR) AS c FROM (SELECT CAST(v AS VARCHAR) AS x FROM (VALUES ('abcdef')) AS t(v))",
+        "SELECT CAST(CAST(x AS VARCHAR(3)) AS VARCHAR(6)) AS c FROM (SELECT v || 'x' AS x FROM (VALUES ('abcdef')) AS t(v))"};
     try (PrintWriter w = new PrintWriter("/tmp/probe.txt", "UTF-8");
          Connection c = DriverManager.getConnection("jdbc:calcite:");
          Statement st = c.createStatement()) {
+      c.unwrap(org.apache.calcite.jdbc.CalciteConnection.class).getRootSchema()
+          .add("p", new org.apache.calcite.adapter.java.ReflectiveSchema(new P()));
       for (String q : queries) {
         for (String p : new String[] {"", "EXPLAIN PLAN FOR "}) {
           final StringBuilder b = new StringBuilder();
@@ -44,6 +39,22 @@ class ProbeTest {
           w.println(p.isEmpty() ? "Q " + q.replaceAll("FROM .* ORDER", "FROM .. ORDER") + "\n  -> " + b : b);
         }
       }
+    }
+  }
+
+  /** Schema. */
+  public static class P {
+    public final R[] rows = {new R("abcd", 2), new R("abce", 1), new R("b", 0)};
+  }
+
+  /** Row. */
+  public static class R {
+    public final String s;
+    public final int y;
+
+    R(String s, int y) {
+      this.s = s;
+      this.y = y;
     }
   }
 }

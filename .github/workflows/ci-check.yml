@@ -17,8 +17,23 @@ jobs:
           distribution: zulu
           java-version: 21
       - run: |
-          ./gradlew --no-daemon :core:test --tests '*.ProbeTest' > new.txt 2>&1 || tail -60 new.txt
-          echo "=== NEW"; cat /tmp/probe.txt; mv /tmp/probe.txt /tmp/n.txt
+          t() { ./gradlew --no-daemon :core:test --tests '*.ProbeTest' > o.txt 2>&1 || tail -60 o.txt; echo "=== $1"; cat /tmp/probe.txt; }
+          t RULEFIX
+          sed -i 's/&& source.getPrecision() <= target.getPrecision();/\&\& SqlTypeUtil.comparePrecision(source.getPrecision(), target.getPrecision()) <= 0;/' core/src/main/java/org/apache/calcite/rex/RexUtil.java
+          git diff --stat
+          t BOTH
           git checkout 190f1ef14c2f22218f84f03a0dedbe9ecf9dd414 -- core/src/main
-          ./gradlew --no-daemon :core:test --tests '*.ProbeTest' > old.txt 2>&1 || tail -60 old.txt
-          echo "=== OLD"; cat /tmp/probe.txt
+          t OLD
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: 21
+      - run: |
+          sed -i 's/&& source.getPrecision() <= target.getPrecision();/\&\& SqlTypeUtil.comparePrecision(source.getPrecision(), target.getPrecision()) <= 0;/' core/src/main/java/org/apache/calcite/rex/RexUtil.java
+          git diff | cat
+          ./gradlew --no-daemon --continue test
